@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Aura — Next-Gen App Store</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="liquid"></canvas>
+<div class="grain"></div>
+
+<!-- ============ PHONE FRAME / APP SHELL ============ -->
+<div class="shell">
+  <!-- Status bar -->
+  <div class="statusbar">
+    <span class="sb-time">9:16</span>
+    <div class="sb-icons"><span>◆</span><span>📶</span><span>🔋</span></div>
+  </div>
+
+  <!-- Header -->
+  <header class="topbar glass">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 48 48" fill="none">
+        <defs><linearGradient id="lg" x1="0" y1="0" x2="48" y2="48">
+          <stop offset="0" stop-color="#7dff5e"/><stop offset=".5" stop-color="#00e0a4"/><stop offset="1" stop-color="#00b2ff"/>
+        </linearGradient></defs>
+        <path d="M24 4 L40 44 L32 44 L24 20 L16 44 L8 44 Z" fill="url(#lg)"/>
+      </svg>
+      <span>Aura</span>
+    </div>
+    <div class="search-pill glass-deep" id="searchPill">
+      <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="globalSearch" placeholder="Search apps & games…" autocomplete="off">
+    </div>
+    <button class="avatar-btn" id="avatarBtn" aria-label="Profile">
+      <img src="assets/img/avatar.png" alt="">
+    </button>
+  </header>
+
+  <!-- ============ VIEWS ============ -->
+  <main id="viewport">
+
+    <!-- HOME -->
+    <section class="view active" id="view-home">
+      <div class="carousel glass" id="featuredCarousel"></div>
+      <div class="dots" id="carouselDots"></div>
+
+      <div class="category-row" id="categoryRow"></div>
+
+      <div class="section-head">
+        <h2>Top Free Apps</h2>
+        <button class="link-btn" data-nav="categories">View all ›</button>
+      </div>
+      <div class="app-grid" id="topApps"></div>
+
+      <div class="section-head">
+        <h2>Fetched from GitHub</h2>
+        <span class="live-badge"><i></i>LIVE</span>
+      </div>
+      <div class="app-grid" id="gitApps"></div>
+
+      <div class="section-head"><h2>Editors' Choice</h2></div>
+      <div class="app-grid" id="editorsChoice"></div>
+    </section>
+
+    <!-- SEARCH -->
+    <section class="view" id="view-search">
+      <div class="search-page-bar glass-deep">
+        <button class="icon-btn" data-nav="home">←</button>
+        <input id="searchInput" placeholder="Search apps & games…" autocomplete="off">
+        <button class="icon-btn" id="voiceBtn">⌕</button>
+      </div>
+      <div class="section-head"><h2>Recent Searches</h2><button class="link-btn" id="clearRecent">Clear all</button></div>
+      <div class="chip-row" id="recentChips"></div>
+      <div class="section-head"><h2>🔥 Trending Searches</h2></div>
+      <div class="trend-list" id="trendList"></div>
+      <div class="section-head"><h2>Results</h2></div>
+      <div class="app-grid" id="searchResults"></div>
+    </section>
+
+    <!-- CATEGORIES -->
+    <section class="view" id="view-categories">
+      <div class="section-head"><h2>Categories</h2><button class="icon-btn">⌕</button></div>
+      <div class="chip-row" id="catChips"></div>
+      <div class="cat-grid" id="catGrid"></div>
+      <div class="premium-card glass">
+        <span class="crown">👑</span>
+        <div><strong>Get Premium</strong><small>Unlock exclusive features</small></div>
+        <button class="round-btn">›</button>
+      </div>
+    </section>
+
+    <!-- APP DETAIL -->
+    <section class="view" id="view-app">
+      <div class="detail-top">
+        <button class="icon-btn glass-deep" data-nav="home">←</button>
+        <div>
+          <button class="icon-btn">♡</button>
+          <button class="icon-btn">⤴</button>
+        </div>
+      </div>
+      <div id="appDetail"></div>
+    </section>
+
+    <!-- DOWNLOAD OVERLAY -->
+    <section class="view center" id="view-download">
+      <div class="download-ring" id="dlRing">
+        <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg"/></svg>
+        <div class="ring-label"><span class="dl-icon">⬇</span><b id="dlPct">0%</b></div>
+      </div>
+      <p class="dl-text">Downloading…</p>
+      <p class="dl-app" id="dlAppName"></p>
+      <div class="secure glass"><span>⚡</span> This app is secure<br>and verified</div>
+      <button class="btn-ghost" id="cancelDl">Cancel</button>
+    </section>
+
+    <!-- PUBLISH -->
+    <section class="view" id="view-publish">
+      <div class="page-title"><button class="icon-btn" data-nav="home">←</button><h2>Publish App</h2></div>
+      <div class="upload-zone glass" id="uploadZone">
+        <div class="up-icon">⬆</div>
+        <strong>Upload Your App</strong>
+        <small>Drag & drop or tap to upload</small>
+        <input type="file" id="fileInput" hidden>
+      </div>
+      <label class="field-label">App Name</label>
+      <input class="field glass-deep" id="pubName" placeholder="Enter app name…">
+      <label class="field-label">Category</label>
+      <div class="select glass-deep" id="pubCat">Select category <span>▾</span></div>
+      <button class="btn-primary" id="pubNext">Next →</button>
+    </section>
+
+    <!-- MY APPS -->
+    <section class="view" id="view-myapps">
+      <div class="section-head"><h2>My Apps</h2><button class="icon-btn">⌕</button></div>
+      <div class="tabs glass-deep">
+        <button class="tab active" data-tab="installed">Installed</button>
+        <button class="tab" data-tab="updates">Updates</button>
+        <button class="tab" data-tab="wishlist">Wishlist</button>
+      </div>
+      <div id="myAppsList"></div>
+    </section>
+
+    <!-- PROFILE -->
+    <section class="view" id="view-profile">
+      <div class="profile-head glass">
+        <img src="assets/img/avatar.png" class="big-avatar">
+        <div><h3>Alex Carter</h3><small>alex.carter@gmail.com</small></div>
+        <button class="icon-btn" data-nav="settings">⚙</button>
+      </div>
+      <div class="premium-card glass">
+        <span class="crown">👑</span>
+        <div><strong>Premium Member</strong><small>Expires on Dec 30, 2026</small></div>
+        <button class="round-btn">›</button>
+      </div>
+      <div class="menu-list glass" id="profileMenu"></div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="view-settings">
+      <div class="page-title"><button class="icon-btn" data-nav="profile">←</button><h2>Settings</h2></div>
+      <div class="menu-group"><small>Account</small>
+        <div class="menu-list glass">
+          <div class="menu-item">👤 Edit Profile <span>›</span></div>
+          <div class="menu-item">🔒 Change Password <span>›</span></div>
+          <div class="menu-item">🔗 Linked Accounts <span>›</span></div>
+        </div>
+      </div>
+      <div class="menu-group"><small>Appearance</small>
+        <div class="menu-list glass">
+          <div class="menu-item">🌙 Dark Mode <label class="switch"><input type="checkbox" checked><i></i></label></div>
+          <div class="menu-item">🌐 Language <span class="val">English ›</span></div>
+        </div>
+      </div>
+      <div class="menu-group"><small>Notifications</small>
+        <div class="menu-list glass">
+          <div class="menu-item">🔔 Push Notifications <label class="switch"><input type="checkbox" checked><i></i></label></div>
+          <div class="menu-item">✉️ Email Notifications <label class="switch"><input type="checkbox"><i></i></label></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bottomnav glass" id="bottomNav">
+    <button class="nav-item active" data-nav="home"><span>🏠</span>Home</button>
+    <button class="nav-item" data-nav="categories"><span>▦</span>Categories</button>
+    <button class="nav-item" data-nav="publish"><span>📊</span>Publish</button>
+    <button class="nav-item" data-nav="myapps"><span>★</span>My Apps</button>
+  </nav>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="js/shaders.js"></script>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -14,26 +14,27 @@ The APK is compiled by GitHub Actions on every push:
 
 No local Android SDK or Gradle installation is required.
 
-## Liquid Glass v3 (clear refractive, Android 10 compatible)
+## Liquid Glass v4 (real lens refraction, Android 10 compatible)
 
-- **Baked liquid backdrop:** `js/shaders.js` renders a single static WebGL
-  frame at startup (capped at 640 px wide, re-rendered only on resize) of
-  high-contrast emerald liquid — dark valleys, luminous crests and specular
-  ridges. It gives the clear glass real light/dark forms to show through.
-  There is no `requestAnimationFrame` loop, pointer ripple or tilt tracking.
-- **Shader-generated prismatic rim:** `js/liquid-glass.js` runs one custom
-  WebGL1 fragment shader at 384×384 to bake a transparent-centre, chromatic
-  edge-dispersion map (cool cyan/blue on one diagonal, warm amber/red on the
-  other) and injects it as `--lg-caustics`. It runs once and works on
-  Android 10 WebView.
-- **Clear refractive surfaces:** every `.glass` surface is almost fully
-  transparent (`rgba(4,18,13,.16)`) with no backdrop blur, no frost and no
-  tiled noise texture. The glass look comes from a crisp specular white rim,
-  thin cyan/amber inset fringes, diagonal gloss highlights and screen-blended
-  edge caustics — so backgrounds stay sharp and visible through the glass.
-- **Zero backdrop blur anywhere:** top bar, bottom dock, toast and cards all
-  use clear glass styling (no `backdrop-filter`, no Android 12 `RenderEffect`
-  / SDK 31 blur API).
+- **Bold black/silver liquid backdrop:** `js/shaders.js` renders the liquid
+  shader once into an offscreen WebGL texture at startup (capped at 560 px
+  wide, re-rendered only on resize): high-contrast silver-white liquid sheets,
+  crests and specular ridges over near-black valleys.
+- **True refraction pass:** the same script re-samples that baked backdrop
+  through a custom WebGL1 rounded-lens shader for every visible `.glass` /
+  `.glass-deep` surface. Each lens magnifies the backdrop slightly, bends it
+  inward near the rim, and splits the sample into R/G/B offsets (chromatic
+  dispersion), so bright ribbons visibly warp and fringe into cyan/amber
+  colours through the glass. It runs only when you scroll, resize or the
+  DOM/layout changes — never in a continuous animation loop.
+- **Shader-generated prismatic rim:** `js/liquid-glass.js` bakes a
+  transparent-centre chromatic edge-dispersion map (`--lg-caustics`) once at
+  384×384 and injects it as a data URL.
+- **Clear glass surfaces:** nearly transparent tint (`rgba(4,14,12,.17)`),
+  crisp specular white rim, thin cyan/amber inset fringes, diagonal gloss
+  highlights, no frost, no tiled noise and no global grain layer.
+- **Zero backdrop blur anywhere:** no `backdrop-filter`, no Android 12
+  `RenderEffect` / SDK 31 blur API; works on Android 10 WebView.
 
 ## v1.2 bug fixes
 
@@ -57,7 +58,7 @@ No local Android SDK or Gradle installation is required.
 ## Project layout
 
     app/src/main/assets/www/   Aura frontend (HTML/CSS/JS + images)
-      js/shaders.js            one-shot baked liquid background
+      js/shaders.js            baked liquid backdrop + lens refraction pass
       js/liquid-glass.js       one-shot caustic/chromatic glass texture
     app/src/main/java/...      MainActivity (WebView shell)
     app/src/main/res/          Theme, launcher icon, strings

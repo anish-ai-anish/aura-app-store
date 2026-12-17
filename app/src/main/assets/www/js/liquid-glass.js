@@ -40,7 +40,11 @@
   `;
 
   const FRAG = `
-    precision highp float;
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+      precision highp float;
+    #else
+      precision mediump float;
+    #endif
     uniform vec2 uRes;
 
     vec2 hash(vec2 p){

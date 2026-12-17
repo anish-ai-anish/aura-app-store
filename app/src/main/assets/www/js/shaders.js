@@ -1,10 +1,29 @@
 /* =====================================================
-   AURA — Liquid Glass WebGL Shader Background
-   FBM-driven flowing neon liquid + mouse refraction
+   AURA — Baked Liquid Background
+   One static WebGL frame, reused as the page backdrop.
+   No animation loop, no pointer tracking: the GPU only
+   pays for a single frame (and one more on resize).
    ===================================================== */
 (function () {
+  'use strict';
+
   const canvas = document.getElementById('liquid');
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
+  if (!canvas) return;
+
+  const gl = canvas.getContext('webgl', {
+    antialias: false,
+    alpha: false,
+    depth: false,
+    stencil: false,
+    preserveDrawingBuffer: false,
+    powerPreference: 'low-power'
+  });
+
+  if (!gl) {
+    document.body.style.background =
+      'radial-gradient(120% 100% at 20% 0%, #0a3a22 0%, #03120a 58%, #020a06 100%)';
+    return;
+  }
 
   const VERT = `
     attribute vec2 aPos;
@@ -15,8 +34,6 @@
     precision highp float;
     uniform vec2  uRes;
     uniform float uTime;
-    uniform vec2  uMouse;
-    uniform float uScroll;
 
     // ---------- noise ----------
     vec2 hash(vec2 p){
@@ -54,12 +71,6 @@
                     fbm(p*1.6 + 3.0*q + vec2(8.3,2.8) - 0.22*t));
       float f = fbm(p*1.6 + 3.2*r);
 
-      // mouse liquid refraction
-      vec2 m = uMouse * vec2(uRes.x/uRes.y, 1.0);
-      float md = length(p - m);
-      float ripple = 0.10 * exp(-md*4.5) * sin(md*26.0 - uTime*3.2);
-      f += ripple;
-
       // deep glass base
       vec3 deep  = vec3(0.008, 0.045, 0.026);
       vec3 green = vec3(0.05, 0.55, 0.30);
@@ -79,8 +90,9 @@
       col *= mix(0.55, 1.0, vig);
       col += neon * 0.05 * exp(-uv.y*3.0);
 
-      // subtle scanline sheen
-      col += 0.012 * sin(gl_FragCoord.y*0.9 + uTime*1.4);
+      // static diagonal glass sheen
+      float sheen = smoothstep(0.55, 1.0, uv.x*0.55 + (1.0 - uv.y)*0.45);
+      col += vec3(0.02, 0.10, 0.07) * sheen * 0.35;
 
       // dither
       col += (fract(sin(dot(uv*uRes, vec2(12.9898,78.233)))*43758.5453)-0.5)/255.0;
@@ -91,7 +103,8 @@
 
   function compile(type, src) {
     const s = gl.createShader(type);
-    gl.shaderSource(s, src); gl.compileShader(s);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
       console.error(gl.getShaderInfoLog(s));
       return null;
@@ -101,60 +114,67 @@
 
   const vs = compile(gl.VERTEX_SHADER, VERT);
   const fs = compile(gl.FRAGMENT_SHADER, FRAG);
-  if (!vs || !fs) { document.body.style.background = 'radial-gradient(circle at 50% 0%, #0a3a22, #03120a)'; return; }
+  if (!vs || !fs) {
+    document.body.style.background =
+      'radial-gradient(120% 100% at 20% 0%, #0a3a22 0%, #03120a 58%, #020a06 100%)';
+    return;
+  }
 
   const prog = gl.createProgram();
-  gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    document.body.style.background =
+      'radial-gradient(120% 100% at 20% 0%, #0a3a22 0%, #03120a 58%, #020a06 100%)';
+    return;
+  }
   gl.useProgram(prog);
 
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(prog, 'aPos');
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
-  const uRes   = gl.getUniformLocation(prog, 'uRes');
-  const uTime  = gl.getUniformLocation(prog, 'uTime');
-  const uMouse = gl.getUniformLocation(prog, 'uMouse');
+  const uRes = gl.getUniformLocation(prog, 'uRes');
+  const uTime = gl.getUniformLocation(prog, 'uTime');
 
-  let mouse = [0.5, 0.5], target = [0.5, 0.5];
-  window.addEventListener('pointermove', e => {
-    target = [e.clientX / innerWidth, 1.0 - e.clientY / innerHeight];
-  });
+  // A fixed point in the shader's evolution. Change this to re-compose the
+  // baked backdrop; it is never animated at runtime.
+  const BAKED_TIME = 9.0;
 
-  function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 1.75);
-    canvas.width  = innerWidth  * dpr;
-    canvas.height = innerHeight * dpr;
-    gl.viewport(0, 0, canvas.width, canvas.height);
-  }
-  window.addEventListener('resize', resize);
-  resize();
+  function render() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const maxWidth = 640;
+    const scale = Math.min(1, maxWidth / Math.max(1, window.innerWidth * dpr));
+    const w = Math.max(1, Math.round(window.innerWidth * dpr * scale));
+    const h = Math.max(1, Math.round(window.innerHeight * dpr * scale));
 
-  let start = performance.now();
-  (function frame(now) {
-    mouse[0] += (target[0] - mouse[0]) * 0.06;
-    mouse[1] += (target[1] - mouse[1]) * 0.06;
-    gl.uniform2f(uRes, canvas.width, canvas.height);
-    gl.uniform1f(uTime, (now - start) / 1000);
-    gl.uniform2f(uMouse, mouse[0], mouse[1]);
+    if (canvas.width === w && canvas.height === h && canvas.dataset.baked === '1') {
+      return;
+    }
+
+    canvas.width = w;
+    canvas.height = h;
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(uRes, w, h);
+    gl.uniform1f(uTime, BAKED_TIME);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    requestAnimationFrame(frame);
-  })(start);
+    gl.finish();
+    canvas.dataset.baked = '1';
+  }
 
-  /* Tilt-based liquid refraction on glass cards */
-  document.addEventListener('pointermove', e => {
-    const card = e.target.closest && e.target.closest('.glass');
-    document.querySelectorAll('.glass[data-tilt]').forEach(c => {
-      c.removeAttribute('data-tilt');
-      c.style.transform = '';
-    });
-    if (!card) return;
-    const r = card.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width - 0.5;
-    const y = (e.clientY - r.top) / r.height - 0.5;
-    card.setAttribute('data-tilt', '1');
-    card.style.transform = `perspective(800px) rotateX(${-y*5}deg) rotateY(${x*5}deg) translateZ(0)`;
+  let resizeTimer = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(render, 220);
   }, { passive: true });
+
+  render();
 })();

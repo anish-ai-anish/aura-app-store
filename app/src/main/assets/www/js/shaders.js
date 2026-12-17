@@ -1,6 +1,8 @@
 /* =====================================================
-   AURA — Baked Liquid Background
-   One static WebGL frame, reused as the page backdrop.
+   AURA — Baked Liquid Background (v3)
+   One static WebGL frame of high-contrast emerald liquid
+   (dark valleys + luminous crests) so clear glass surfaces
+   have real light/dark forms to show through.
    No animation loop, no pointer tracking: the GPU only
    pays for a single frame (and one more on resize).
    ===================================================== */
@@ -44,9 +46,9 @@
       vec2 i = floor(p), f = fract(p);
       vec2 u = f*f*(3.0-2.0*f);
       return mix(mix(dot(hash(i), f),
-                     dot(hash(i+vec2(1,0)), f-vec2(1,0)), u.x),
-                 mix(dot(hash(i+vec2(0,1)), f-vec2(0,1)),
-                     dot(hash(i+vec2(1,1)), f-vec2(1,1)), u.x), u.y);
+                     dot(hash(i+vec2(1.0,0.0)), f-vec2(1.0,0.0)), u.x),
+                 mix(dot(hash(i+vec2(0.0,1.0)), f-vec2(0.0,1.0)),
+                     dot(hash(i+vec2(1.0,1.0)), f-vec2(1.0,1.0)), u.x), u.y);
     }
     float fbm(vec2 p){
       float v = 0.0, a = 0.55;
@@ -61,40 +63,51 @@
 
     void main(){
       vec2 uv = gl_FragCoord.xy / uRes.xy;
-      vec2 p  = uv * vec2(uRes.x/uRes.y, 1.0);
-      float t = uTime*0.09;
+      float aspect = uRes.x / uRes.y;
+      vec2 p = (uv - 0.5) * vec2(aspect, 1.0) * 2.2;
+      float t = uTime * 0.07;
 
-      // liquid domain warp
-      vec2 q = vec2(fbm(p*1.6 + t),
-                    fbm(p*1.6 + vec2(5.2,1.3) - t));
-      vec2 r = vec2(fbm(p*1.6 + 3.0*q + vec2(1.7,9.2) + 0.28*t),
-                    fbm(p*1.6 + 3.0*q + vec2(8.3,2.8) - 0.22*t));
-      float f = fbm(p*1.6 + 3.2*r);
+      // two-stage domain warped liquid field
+      vec2 q = vec2(fbm(p*1.15 + vec2(0.0, t)),
+                    fbm(p*1.15 + vec2(5.2, 1.3) - t));
+      vec2 r = vec2(fbm(p*1.15 + 2.6*q + vec2(1.7, 9.2) + 0.30*t),
+                    fbm(p*1.15 + 2.6*q + vec2(8.3, 2.8) - 0.25*t));
+      float f = fbm(p*1.25 + 3.0*r);
+      float fn = clamp(f*0.5 + 0.5, 0.0, 1.0);
 
-      // deep glass base
-      vec3 deep  = vec3(0.008, 0.045, 0.026);
-      vec3 green = vec3(0.05, 0.55, 0.30);
-      vec3 neon  = vec3(0.42, 1.00, 0.35);
-      vec3 cyan  = vec3(0.00, 0.62, 0.78);
+      // broad liquid folds + sharp specular crests
+      float body  = smoothstep(0.30, 0.72, fn);
+      float crest = smoothstep(0.54, 0.80, fn);
+      float ridge = exp(-pow((fn - 0.585)/0.040, 2.0));
 
-      vec3 col = mix(deep, green*0.55, smoothstep(0.15, 0.85, f));
-      col = mix(col, neon*0.55, smoothstep(0.55, 0.95, length(q)) * 0.8);
-      col = mix(col, cyan*0.45, smoothstep(0.5, 0.9, r.x) * 0.5);
+      // secondary silk lines
+      float g = fbm(p*2.2 - 1.8*r + vec2(4.0, 1.5));
+      float gn = clamp(g*0.5 + 0.5, 0.0, 1.0);
+      float silk = pow(clamp(1.0 - abs(gn - 0.35)*4.0, 0.0, 1.0), 3.0);
 
-      // glowing veins
-      float veins = pow(clamp(1.0 - abs(f - 0.5)*4.0, 0.0, 1.0), 6.0);
-      col += neon * veins * 0.35;
+      vec3 c0 = vec3(0.004, 0.012, 0.009);
+      vec3 c1 = vec3(0.010, 0.075, 0.050);
+      vec3 c2 = vec3(0.040, 0.270, 0.185);
+      vec3 c3 = vec3(0.380, 0.860, 0.640);
+      vec3 c4 = vec3(0.880, 1.000, 0.930);
+
+      vec3 col = mix(c0, c1, smoothstep(0.15, 0.60, fn));
+      col = mix(col, c2, body * 0.85);
+      col = mix(col, c3, crest * 0.78);
+      col += c4 * ridge * 0.42;
+      col += vec3(0.25, 0.60, 0.42) * silk * 0.10 * (0.30 + crest);
 
       // vignette + top glow
-      float vig = smoothstep(1.25, 0.35, length(uv - 0.5));
-      col *= mix(0.55, 1.0, vig);
-      col += neon * 0.05 * exp(-uv.y*3.0);
+      vec2 v = uv - 0.5;
+      float vig = smoothstep(0.80, 0.22, length(v));
+      col *= mix(0.45, 1.0, vig);
+      col += vec3(0.02, 0.09, 0.06) * exp(-uv.y*4.0);
 
-      // static diagonal glass sheen
-      float sheen = smoothstep(0.55, 1.0, uv.x*0.55 + (1.0 - uv.y)*0.45);
-      col += vec3(0.02, 0.10, 0.07) * sheen * 0.35;
+      // soft diagonal sheen baked into the backdrop
+      float sheen = smoothstep(0.75, 0.15, abs(uv.x*0.7 + uv.y*0.3 - 0.28));
+      col += vec3(0.02, 0.05, 0.04) * sheen;
 
-      // dither
+      // dither against banding
       col += (fract(sin(dot(uv*uRes, vec2(12.9898,78.233)))*43758.5453)-0.5)/255.0;
 
       gl_FragColor = vec4(col, 1.0);
@@ -141,7 +154,7 @@
   const uRes = gl.getUniformLocation(prog, 'uRes');
   const uTime = gl.getUniformLocation(prog, 'uTime');
 
-  // A fixed point in the shader's evolution. Change this to re-compose the
+  // Fixed point in the shader's evolution. Change this to re-compose the
   // baked backdrop; it is never animated at runtime.
   const BAKED_TIME = 9.0;
 

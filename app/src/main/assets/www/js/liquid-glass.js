@@ -1,9 +1,12 @@
 /* =====================================================
-   AURA — Baked Liquid-Glass Optics
-   Generates one chromatic caustic/refraction texture with a
-   custom fragment shader, then hands it to CSS as a data URL.
-   The texture is reused by every glass surface; nothing runs
-   per frame afterwards.
+   AURA — Baked Liquid-Glass Optics (v3)
+   Generates one transparent prismatic edge texture with a
+   custom fragment shader and hands it to CSS as a data URL.
+   The centre stays fully transparent (so the liquid backdrop
+   shows through clearly); only the rim carries chromatic
+   dispersion — cyan/blue from the cool side, amber/red from
+   the warm side — like light bending inside thick glass.
+   Runs once. Nothing executes per frame afterwards.
    ===================================================== */
 (function () {
   'use strict';
@@ -55,7 +58,7 @@
     float fbm(vec2 p){
       float v = 0.0, a = 0.55;
       mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-      for(int i=0;i<4;i++){
+      for(int i=0;i<3;i++){
         v += a*noise(p);
         p = rot*p*2.02 + vec2(3.7, 1.3);
         a *= 0.5;
@@ -71,34 +74,43 @@
       vec2 uv = gl_FragCoord.xy / uRes;
       vec2 p  = uv * 2.0 - 1.0;
 
-      // Rounded-rect lens: caustics gather at the rim and fade inward.
-      float d = sdRoundBox(p, vec2(0.94), 0.42);
-      float inside = -d;
-      float edge = 1.0 - smoothstep(0.0, 0.50, inside);
+      // Rounded-rect lens boundary. Large radius keeps the rim glow
+      // hugging the edges on wide chrome bars and tall cards alike.
+      float d = sdRoundBox(p, vec2(0.97), 0.10);
+      float inside = max(-d, 0.0);
+      float mask = step(0.0, -d);
 
-      // Flowing liquid field.
-      vec2 q = vec2(fbm(p*1.8 + 4.1), fbm(p*1.8 + vec2(7.2,2.3)));
-      float f  = fbm(p*2.6 + 2.2*q + vec2(1.7,9.2));
-      float fr = fbm((p + vec2(0.012,0.0))*2.6 + 2.2*q + vec2(1.7,9.2));
-      float fb = fbm((p - vec2(0.012,0.0))*2.6 + 2.2*q + vec2(1.7,9.2));
+      // Thin bright bevel at the rim + softer chromatic bleed inward.
+      float bevel = exp(-inside * 46.0) * mask;
+      float bleed = (1.0 - smoothstep(0.0, 0.30, inside)) * mask;
+      bleed = bleed * bleed;
 
-      // Thin caustic filaments.
-      float vein  = pow(clamp(1.0 - abs(f  - 0.5)*3.2, 0.0, 1.0), 7.0);
-      float veinR = pow(clamp(1.0 - abs(fr - 0.5)*3.2, 0.0, 1.0), 7.0);
-      float veinB = pow(clamp(1.0 - abs(fb - 0.5)*3.2, 0.0, 1.0), 7.0);
+      // Cool refracted light gathers top-left, warm light bottom-right.
+      float diag = (p.x + p.y) * 0.55;
+      float cool = smoothstep(0.35, -0.85, diag);
+      float warm = 1.0 - cool;
 
-      // Bright refracted rim.
-      float rim = exp(-abs(inside - 0.035)*42.0) * 0.55;
+      // Liquid ripple shifts the dispersion bands along the rim.
+      vec2 q = vec2(fbm(p*2.4 + 3.1), fbm(p*2.4 + vec2(7.7, 1.4)));
+      float ripple = fbm(p*3.4 + 1.8*q);
+      float lobe = 0.55 + 0.45*sin((p.x - p.y)*2.6 + ripple*5.0);
 
-      float a = (vein*(0.14 + 0.86*edge) + rim*0.32) * 0.38;
+      vec3 cyan  = vec3(0.20, 0.74, 1.00);
+      vec3 blue  = vec3(0.25, 0.42, 1.00);
+      vec3 white = vec3(1.00, 1.00, 1.00);
+      vec3 amber = vec3(1.00, 0.66, 0.26);
+      vec3 red   = vec3(1.00, 0.30, 0.22);
 
-      // Chromatic split: red and blue filaments travel at slightly
-      // different offsets, like dispersion through a thick lens.
-      vec3 col = vec3(veinR*0.55, vein*1.0, veinB*0.80);
-      col += vec3(0.0, 0.10, 0.09) * (0.10 + 0.45*edge);
-      col += vec3(0.35, 0.90, 0.75) * rim * 0.35;
+      vec3 coolCol = mix(cyan, blue, clamp(0.35 + 0.35*ripple, 0.0, 1.0));
+      vec3 warmCol = mix(amber, red, smoothstep(0.10, 0.70, ripple) * 0.75);
 
-      a = clamp(a, 0.0, 1.0);
+      vec3 col = coolCol * cool + warmCol * warm;
+      col += white * bevel * 0.85;
+      col += vec3(0.65, 0.85, 1.0) * cool * bevel * 0.25;
+
+      float a = bevel * 0.85 + bleed * lobe * 0.42;
+      a = clamp(a, 0.0, 1.0) * mask;
+
       // Premultiplied output so the PNG exported by toDataURL carries
       // the intended straight-alpha color.
       gl_FragColor = vec4(col * a, a);

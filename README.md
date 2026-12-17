@@ -14,22 +14,26 @@ The APK is compiled by GitHub Actions on every push:
 
 No local Android SDK or Gradle installation is required.
 
-## Liquid Glass v2 (Android 10 compatible)
+## Liquid Glass v3 (clear refractive, Android 10 compatible)
 
-- **Baked backdrop:** `js/shaders.js` renders the animated liquid shader as a
-  single static WebGL frame at startup (capped at 640 px wide) and only
-  re-renders on resize. There is no `requestAnimationFrame` loop, pointer
-  ripple or tilt tracking.
-- **Shader-generated glass optics:** `js/liquid-glass.js` runs a second custom
-  fragment shader once at 384×384 to bake a rounded-lens caustic map with
-  chromatic dispersion, then injects it into CSS as `--lg-caustics`. It uses
-  plain WebGL1, so it runs in the Android 10 WebView.
-- **Clear liquid glass surfaces:** Cards, lists and controls use CSS gradients,
-  a chromatic rim and the baked caustic map — **no `backdrop-filter` on
-  scrolling surfaces**, which keeps scrolling light on older GPUs.
-- **Soft blur only where it counts:** The fixed top bar and bottom dock keep a
-  live CSS backdrop blur (supported by Chromium WebView on Android 10). No
-  Android 12 `RenderEffect` / SDK 31 blur API is used anywhere.
+- **Baked liquid backdrop:** `js/shaders.js` renders a single static WebGL
+  frame at startup (capped at 640 px wide, re-rendered only on resize) of
+  high-contrast emerald liquid — dark valleys, luminous crests and specular
+  ridges. It gives the clear glass real light/dark forms to show through.
+  There is no `requestAnimationFrame` loop, pointer ripple or tilt tracking.
+- **Shader-generated prismatic rim:** `js/liquid-glass.js` runs one custom
+  WebGL1 fragment shader at 384×384 to bake a transparent-centre, chromatic
+  edge-dispersion map (cool cyan/blue on one diagonal, warm amber/red on the
+  other) and injects it as `--lg-caustics`. It runs once and works on
+  Android 10 WebView.
+- **Clear refractive surfaces:** every `.glass` surface is almost fully
+  transparent (`rgba(4,18,13,.16)`) with no backdrop blur, no frost and no
+  tiled noise texture. The glass look comes from a crisp specular white rim,
+  thin cyan/amber inset fringes, diagonal gloss highlights and screen-blended
+  edge caustics — so backgrounds stay sharp and visible through the glass.
+- **Zero backdrop blur anywhere:** top bar, bottom dock, toast and cards all
+  use clear glass styling (no `backdrop-filter`, no Android 12 `RenderEffect`
+  / SDK 31 blur API).
 
 ## v1.2 bug fixes
 

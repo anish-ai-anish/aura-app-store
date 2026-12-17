@@ -31,6 +31,25 @@ No local Android SDK or Gradle installation is required.
   live CSS backdrop blur (supported by Chromium WebView on Android 10). No
   Android 12 `RenderEffect` / SDK 31 blur API is used anywhere.
 
+## v1.2 bug fixes
+
+- **Hardware Back** now walks through app views (history-backed SPA
+  navigation) instead of closing Aura from any sub-screen.
+- **Publish file picker** works on Android 10 WebView via
+  `WebChromeClient.onShowFileChooser` + `onActivityResult` (was silently
+  ignored before), and tapping the upload zone no longer re-triggers itself.
+- **Search:** works from the top bar, syncs both inputs, records only
+  explicit searches (Enter / chip / category), survives corrupt
+  `localStorage`, and trending/recent chips return real results using
+  word-start matching (no more "AI" matching "TrailFit").
+- **Escaping:** GitHub-fetched and stored strings are HTML-escaped before
+  rendering; corrupted saved state falls back cleanly.
+- **Downloads:** overlay chrome is locked while downloading, completed
+  installs refresh cards/badges immediately, and stale timers can't
+  navigate over a newer screen.
+- **Carousel:** dots and auto-rotation scroll to real slide offsets with
+  the gap accounted for; glass rim/caustic layers no longer scroll away.
+
 ## Project layout
 
     app/src/main/assets/www/   Aura frontend (HTML/CSS/JS + images)

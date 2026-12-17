@@ -35,15 +35,21 @@ const AuraDB = (() => {
   ];
 
   const TRENDING = [
-    { icon:'🅰️', title:'AI Tools',        sub:'Productivity' },
-    { icon:'🪄', title:'Photo Editor',    sub:'Creativity'   },
-    { icon:'🎮', title:'Action Games',  sub:'Games'        },
-    { icon:'🎵', title:'Music Streamers', sub:'Entertainment'},
+    { icon:'🅰️', title:'AI Tools',        sub:'Productivity',  query:'AI'            },
+    { icon:'🪄', title:'Photo Editor',    sub:'Creativity',    query:'Creative'      },
+    { icon:'🎮', title:'Action Games',    sub:'Games',         query:'Entertainment' },
+    { icon:'🎵', title:'Music Streamers', sub:'Entertainment', query:'Music'         },
   ];
 
   /* ---------- local state ---------- */
-  const installed = new Map(JSON.parse(localStorage.getItem('aura_installed') || '[]'));
-  const persist = () => localStorage.setItem('aura_installed', JSON.stringify([...installed]));
+  let installed = new Map();
+  try {
+    const savedApps = JSON.parse(localStorage.getItem('aura_installed') || '[]');
+    if (Array.isArray(savedApps)) installed = new Map(savedApps);
+  } catch (e) { /* corrupt storage - start clean */ }
+  const persist = () => {
+    try { localStorage.setItem('aura_installed', JSON.stringify([...installed])); } catch (e) {}
+  };
 
   /* =====================================================
      AUTOMATIC FETCHERS — swap PROVIDER for your backend later
@@ -51,7 +57,7 @@ const AuraDB = (() => {
   const PROVIDER = {
     appsEndpoint   : null,   // e.g. '/api/apps'      (future backend)
     githubEndpoint : null,   // e.g. '/api/github'    (future backend)
-    githubSearch   : 'topic:awesome +language:JavaScript',
+    githubSearch   : 'topic:awesome language:JavaScript',
     githubFallback : true,   // fetch GitHub public API directly when no backend
   };
 
@@ -117,23 +123,56 @@ const AuraDB = (() => {
   }
 
   /* ---------- recent searches ---------- */
-  const recent = new Set(JSON.parse(localStorage.getItem('aura_recent') || '["Minecraft","Telegram","Spotify","ChatGPT","Netflix","TikTok"]'));
-  const saveRecent = () => localStorage.setItem('aura_recent', JSON.stringify([...recent].slice(0, 8)));
+  function loadRecent() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('aura_recent') || 'null');
+      if (Array.isArray(saved)) return saved.filter(x => typeof x === 'string').slice(0, 8);
+    } catch (e) { /* corrupt storage - use defaults */ }
+    return ['VPN', 'Music', 'AI', 'Photo'];
+  }
+  const recent = new Set(loadRecent());
+  const saveRecent = () => {
+    try { localStorage.setItem('aura_recent', JSON.stringify([...recent].slice(0, 8))); } catch (e) {}
+  };
+
+  /* Only explicit searches (Enter, a chip, a category) are recorded.
+     Live typing calls search() and must not fill recent history. */
+  function recordSearch(query) {
+    const q = (query || '').trim();
+    if (!q) return;
+    recent.delete(q);
+    recent.add(q);
+    while (recent.size > 8) recent.delete(recent.values().next().value);
+    saveRecent();
+  }
+
+  /* Word-start matching (with camelCase splitting) so "AI" finds the
+     AI-tagged app without matching "TrailFit"; longer tokens also match
+     inside joined names like "FocusFlow". Works for local + GitHub apps. */
+  function match(app, query) {
+    const tokens = String(query || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return false;
+    const text = [app.name, app.dev, app.cat, ...(app.tags || [])]
+      .filter(Boolean).join(' ')
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .toLowerCase();
+    const words = text.split(/[^a-z0-9]+/).filter(Boolean);
+    const compact = words.join('');
+    return tokens.some(t => {
+      const ct = t.replace(/[^a-z0-9]+/g, '');
+      if (!ct) return false;
+      return words.some(w => w.startsWith(ct)) || (ct.length >= 4 && compact.includes(ct));
+    });
+  }
 
   function search(query) {
-    if (query && query.trim()) { recent.add(query.trim()); saveRecent(); }
-    const q = (query || '').toLowerCase();
-    if (!q) return [];
-    return APPS.filter(a =>
-      a.name.toLowerCase().includes(q) ||
-      a.dev.toLowerCase().includes(q)  ||
-      a.cat.toLowerCase().includes(q)  ||
-      a.tags.some(t => t.toLowerCase().includes(q)));
+    if (!String(query || '').trim()) return [];
+    return APPS.filter(a => match(a, query));
   }
 
   return {
     APPS, CATEGORIES, TRENDING,
-    fetchApps, fetchGitHub, search,
+    fetchApps, fetchGitHub, search, match, recordSearch,
     getRecent: () => [...recent].reverse(),
     clearRecent(){ recent.clear(); saveRecent(); },
     isInstalled: id => installed.has(id),
